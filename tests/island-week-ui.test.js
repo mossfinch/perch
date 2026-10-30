@@ -522,9 +522,11 @@ test("row 1's cell sits on the branch's own line, and every name says which agen
   assert.match(view, /static func caption\(_ project: ProjectStatus\) -> String/,
     "there is no single place that spells a project's caption");
   // The middle dot is the card's own separator, so it is the one used here.
-  // One place spells this, and the agent is always part of the name.
-  assert.match(view, /"\\\(project\.name\) · \\\(project\.source\)"/,
-    "the caption is not `project · agent`");
+  // One place spells this, and the agent is always part of the name. The agent
+  // leads: the cell cuts a long caption at its end, and a Codex conversation's
+  // title can be long where an agent's name never is.
+  assert.match(view, /"\\\(project\.source\) · \\\(project\.name\)"/,
+    "the caption is not `agent · project`");
   const cell = view.match(/private struct TodayFlowCell[\s\S]*?\n\}/)?.[0] ?? "";
   // No trailing paren in the pattern: both call sites pass the function by
   //    reference (`.map(ProjectCaption.caption)`), which is the point: one

@@ -186,6 +186,9 @@ app 运行在沙箱里，只能写三个文件夹：`~/.claude`、`~/.codex` 和
 `~/.perch/island`；在你点 **Connect** 之前，它不会往 `~/.claude` 或 `~/.codex` 写任何东西。
 它不申请任何联网权限，沙箱也不让它联网。
 
+Codex app 自己建的文件夹（在 `~/Documents/Codex` 下）里的对话，卡片上显示 Codex app 给这段对话起的标题，
+不显示文件夹名。标题从 Codex app 自己的数据库 `~/.codex/state_5.sqlite` 只读取得，Perch 不保存副本。
+
 Perch 有一部分在沙箱外面运行：hook 脚本 [`perch-hook.sh`](perch-hook.sh)。每当 agent 有动静，
 Claude Code 和 codex 就在它们自己的进程里运行它，用的是你这个账号的权限，不是 Perch 的，所以沙箱管不到它。
 它只有一页长：把事件、项目文件夹、agent 所在的 app，以及是哪个会话或终端标签页，通过 `~/.perch/island`

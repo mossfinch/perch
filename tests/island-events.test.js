@@ -32,7 +32,7 @@ test("event log: record without judging, and time must match the human's clock",
   // Log the full path, not the display name: future grouping by directory depends on it
   const vm = viewModelSource();
   assert.match(vm, /AgentEventLog\.append\(project: dir, source: source, event: status\.logName\)/);
-  assert.doesNotMatch(vm, /AgentEventLog\.append\([^)]*displayName/);
+  assert.doesNotMatch(vm, /AgentEventLog\.append\([^)]*(displayName|ProjectCaption\.name)/);
 
   const rep = fs.readFileSync(pkgPath("island-day-report.py"), "utf8");
   // The report may only claim what it knows: "how long you and the agents
@@ -184,4 +184,99 @@ print(json.dumps({
   // then a 4-hour break, then the second session: two stretches, 700s total.
   assert.equal(s.stretches, 2, "parallel lines merge into one stretch; a 4-hour silence breaks it");
   assert.equal(s.flow, 700, "stretch length is wall-clock first-start to last-end, summed");
+});
+
+test("a folder the Codex app made is named by its conversation's title, and nothing else is", () => {
+  // A synthetic home holding a database shaped like the Codex app's: one folder with two
+  // conversations (the older one titled, the newer one titled too), one with an untitled
+  // conversation, and a row whose folder lies outside the app's own.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "perch-codex-title-"));
+  const home = path.join(tmp, "home");
+  const made = `${home}/Documents/Codex/2026-01-02/ni-hao`;
+  const untitled = `${home}/Documents/Codex/2026-01-02/zao-an`;
+  const elsewhere = `${home}/Developer/thing`;
+  fs.mkdirSync(path.join(home, ".codex"), { recursive: true });
+  const broken = path.join(tmp, "broken");
+  fs.mkdirSync(path.join(broken, ".codex"), { recursive: true });
+  const idle = path.join(tmp, "idle");
+  fs.mkdirSync(path.join(idle, ".codex"), { recursive: true });
+  execFileSync("python3", ["-B", "-c", `
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, name TEXT, cwd TEXT, updated_at_ms INTEGER)")
+db.executemany("INSERT INTO threads VALUES (?,?,?,?)", [
+  ("older", "Older title", sys.argv[2], 1000),
+  ("newer", "Newer title", sys.argv[2], 2000),
+  ("blank", "", sys.argv[3], 3000),
+  ("away", "Away title", sys.argv[4], 4000),
+])
+db.commit()
+old = sqlite3.connect(sys.argv[5])
+old.execute("CREATE TABLE threads (id TEXT PRIMARY KEY)")
+old.commit()
+# Write-ahead mode, closed: the side files are gone, as when no Codex process is running.
+idle = sqlite3.connect(sys.argv[6])
+idle.execute("PRAGMA journal_mode=WAL")
+idle.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, name TEXT, cwd TEXT, updated_at_ms INTEGER)")
+idle.execute("INSERT INTO threads VALUES ('older', 'Older title', ?, 1000)", (sys.argv[7],))
+idle.commit()
+idle.close()
+`, path.join(home, ".codex", "state_5.sqlite"), made, untitled, elsewhere,
+     path.join(broken, ".codex", "state_5.sqlite"), path.join(idle, ".codex", "state_5.sqlite"),
+     `${idle}/Documents/Codex/2026-01-02/ni-hao`]);
+
+  const main = path.join(tmp, "main.swift");
+  const binary = path.join(tmp, "probe");
+  fs.writeFileSync(main, `
+import Foundation
+struct ProjectStatus { let name: String; let source: String }
+let home = CommandLine.arguments[1], broken = CommandLine.arguments[2], idle = CommandLine.arguments[3]
+let made = home + "/Documents/Codex/2026-01-02/ni-hao"
+func t(_ dir: String, _ session: String?, _ h: String = home) -> Any { CodexThreadTitle.title(dir: dir, session: session, home: h) ?? NSNull() }
+let out: [String: Any] = [
+  "byId": t(made, "older"),
+  "unknownId": t(made, "not-there"),
+  "noId": t(made, nil),
+  "idWithoutTitle": t(made, "blank"),
+  "untitledFolder": t(home + "/Documents/Codex/2026-01-02/zao-an", nil),
+  "emptyFolder": t(home + "/Documents/Codex/2026-01-02/none", nil),
+  "outside": t(home + "/Developer/thing", "away"),
+  "noDatabase": t(made, "older", "/nonexistent-home"),
+  "oldSchema": t(broken + "/Documents/Codex/2026-01-02/ni-hao", "older", broken),
+  "idleWal": t(idle + "/Documents/Codex/2026-01-02/ni-hao", "older", idle),
+  "codexName": ProjectCaption.name(dir: made, source: "codex", session: nil, home: home),
+  "claudeName": ProjectCaption.name(dir: made, source: "claude", session: nil, home: home),
+  "plainName": ProjectCaption.name(dir: home + "/Developer/thing", source: "codex", session: "away", home: home),
+  "caption": ProjectCaption.caption(ProjectStatus(name: "Newer title", source: "codex")),
+]
+print(String(data: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), encoding: .utf8)!)
+`);
+  execFileSync("swiftc", [islandPath("CodexThreadTitle.swift"), islandPath("ProjectCaption.swift"),
+                          DATA_HOME_SWIFT, main, "-o", binary], { stdio: "pipe" });
+  const got = JSON.parse(execFileSync(binary, [home, broken, idle], { encoding: "utf8" }));
+
+  // Control: the database is really read, or every nil below proves nothing.
+  assert.equal(got.noId, "Newer title", "control: the synthetic database was not read at all");
+  // ① The conversation's own id wins over the folder's newest conversation.
+  assert.equal(got.byId, "Older title", "the id was ignored in favour of the folder");
+  // ② An id the database does not know falls back to the folder, newest first.
+  assert.equal(got.unknownId, "Newer title", "an unknown id did not fall back to the folder");
+  // ③ A known id with no title yet is not replaced by another conversation's title.
+  assert.equal(got.idWithoutTitle, null, "an untitled conversation borrowed a neighbour's title");
+  assert.equal(got.untitledFolder, null, "an empty title was shown as a name");
+  assert.equal(got.emptyFolder, null);
+  // ④ Only folders the Codex app made: a real project keeps its folder's name.
+  assert.equal(got.outside, null, "a folder outside the Codex app's own was renamed");
+  // ⑤ No database, or one this code no longer understands: quietly the folder's name.
+  assert.equal(got.noDatabase, null);
+  assert.equal(got.oldSchema, null, "a changed schema produced something other than nil");
+  // A write-ahead database with its side files gone cannot be opened read-only. Every event
+  // comes from a running codex, which keeps them, so this only pins that it fails quietly.
+  assert.equal(got.idleWal, null);
+  // ⑥ The card's name: the title for codex, the folder for any other agent in the same folder.
+  assert.equal(got.codexName, "Newer title");
+  assert.equal(got.claudeName, "ni-hao", "a Claude line in a Codex folder took the Codex title");
+  assert.equal(got.plainName, "thing", "a real project lost its folder's name");
+  // ⑦ The agent leads: the cell cuts the end of a long caption, and a title can be long.
+  assert.equal(got.caption, "codex · Newer title", "the agent no longer leads the caption");
 });

@@ -372,12 +372,18 @@ test("nothing in the public package may locate the author — the scan surface c
   // manifest exemption below, because the upstream manifest legitimately
   // contains them.
   const priv = path.join(ROOT, "tests", ".private-terms");
+  // A third kind, `name:`, holds the author's other projects. A name is a
+  // word, so it is matched as a whole word in any case ("orchard" is refused
+  // in a path, not inside "orchards"); a name that is an ordinary word is
+  // listed by its path shape instead.
   const historyNeedles = [];
+  const nameNeedles = [];
   if (fs.existsSync(priv)) {
     for (const l of fs.readFileSync(priv, "utf8").split("\n")) {
       const t = l.trim();
       if (!t || t.startsWith("#")) continue;
       if (t.startsWith("history:")) historyNeedles.push(new RegExp(t.slice("history:".length).trim()));
+      else if (t.startsWith("name:")) nameNeedles.push(wholeWord(t.slice("name:".length).trim()));
       else terms.push([t, "a historical private term (see tests/.private-terms)"]);
     }
   }
@@ -399,7 +405,13 @@ test("nothing in the public package may locate the author — the scan surface c
   if (fs.existsSync(priv)) {
     assert.ok(historyNeedles.length >= 1,
       "tests/.private-terms exists but defines no history: lines — the development-history scan is off");
+    assert.ok(nameNeedles.length >= 1,
+      "tests/.private-terms exists but defines no name: lines — the other-projects scan is off");
   }
+  // The matcher itself, on a made-up name: a rewritten path must be refused,
+  // a longer word must not
+  assert.ok(wholeWord("orchard").test("/private/tmp/x/-Volumes-x-orchard/run") && wholeWord("orchard").test("ORCHARD"));
+  assert.ok(!wholeWord("orchard").test("orchards") && !wholeWord("Developer/kite").test("Developer/kites"));
   // Known interaction, left unpatched on purpose: Apple's asset-scale suffix
   // makes a filename match the email pattern (the name becomes the local part,
   // the scale suffix the domain, and the file extension the tld).
@@ -434,6 +446,9 @@ test("nothing in the public package may locate the author — the scan surface c
     const AIDEV_LINE = new RegExp("^\\s*(\\/\\/|#)\\s*" + "AIDEV" + "-(NOTE|TODO|QUESTION)\\b");
     const shippedText = !WORKING ? utf8
       : utf8.split("\n").filter((l) => !AIDEV_LINE.test(l)).join("\n");
+    for (const re of nameNeedles) {
+      assert.ok(!re.test(shippedText), `${rel} names another of the author's projects: ${shippedText.match(re)?.[0]}`);
+    }
     for (const re of historyNeedles) {
       // The manifest's own upstream record is stripped by the export script;
       // in the package layout there is no such exemption.
@@ -483,6 +498,11 @@ test("the working repo cannot be pushed by accident", () => {
 // the publishing step strips a lower-case note too, so one of those detaches
 // the docs in this tree and then vanishes from the package. A guard that only
 // saw upper case would never hear about it.
+/// A name as a whole word, any case. Mirrors `OtherProject` in the upstream export script.
+function wholeWord(name) {
+  return new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i");
+}
+
 function notesDetachingDocs(lines) {
   const note = new RegExp("^\\s*(//|#)\\s*" + "AIDEV" + "-(NOTE|TODO|QUESTION)\\b", "i");
   const out = [];

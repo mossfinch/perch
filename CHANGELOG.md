@@ -6,6 +6,19 @@ Notable changes to Perch, newest first. The format follows
 
 ## [Unreleased]
 
+## [2.10] — 2026-10-30
+
+### Changed
+
+- A conversation the Codex app runs in a folder it made itself (under
+  `~/Documents/Codex`, with names like `ni-hao`) now shows on the card under the
+  title the Codex app gave it, instead of the folder's name. Perch reads the
+  title from the Codex app's own database, read-only; other projects keep their
+  folder's name.
+- The agent now comes first in a project's name on the card (`codex · title`,
+  `claude · perch`), so a long title is cut at its end instead of hiding which
+  agent ran it.
+
 ## [2.9] — 2026-10-24
 
 ### Fixed
@@ -295,7 +308,8 @@ Notable changes to Perch, newest first. The format follows
   The archive is packed deterministically: fixed timestamps, no extra fields,
   no comments, every byte accounted for.
 
-[Unreleased]: https://github.com/mossfinch/perch/compare/v2.9...HEAD
+[Unreleased]: https://github.com/mossfinch/perch/compare/v2.10...HEAD
+[2.10]: https://github.com/mossfinch/perch/compare/v2.9...v2.10
 [2.9]: https://github.com/mossfinch/perch/compare/v2.8...v2.9
 [2.8]: https://github.com/mossfinch/perch/compare/v2.7...v2.8
 [2.7]: https://github.com/mossfinch/perch/compare/v2.6...v2.7

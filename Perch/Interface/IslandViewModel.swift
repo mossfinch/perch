@@ -12,7 +12,7 @@ struct ProjectStatus: Identifiable, Equatable {
     let source: String         // "claude" / "codex"
     let key: String            // unique key = source + project dir
     let dir: String            // the project dir as the hook sent it
-    let name: String           // display name = directory basename
+    var name: String           // display name, see ProjectCaption.name
     var status: IslandAgentStatus
     var updatedAt: Date
     /// When you opened the card while this line was finished. Cleared by every event.
@@ -357,7 +357,7 @@ final class IslandViewModel: ObservableObject {
     private func applyProjectEvent(_ dir: String, _ source: String, _ status: IslandAgentStatus, host: AgentHost? = nil) {
         // Record, never judge: nothing below reads this line. The log is read
         // back only to seed the verdict at launch and to draw the week.
-        // It logs the raw dir (full path), not displayName, so grouping by
+        // It logs the raw dir (full path), not the display name, so grouping by
         // directory stays possible later.
         AgentEventLog.append(project: dir, source: source, event: status.logName)
         // Unlike the line above, this one changes what is on screen: it is what
@@ -376,8 +376,10 @@ final class IslandViewModel: ObservableObject {
             projects[idx].updatedAt = Date()
             projects[idx].seenAt = nil
             if let host { projects[idx].host = host.keepingSession(of: projects[idx].host) }
+            projects[idx].name = ProjectCaption.name(dir: dir, source: source, session: projects[idx].host?.session)
         } else {
-            projects.append(ProjectStatus(source: source, key: key, dir: dir, name: Self.displayName(dir),
+            projects.append(ProjectStatus(source: source, key: key, dir: dir,
+                                          name: ProjectCaption.name(dir: dir, source: source, session: host?.session),
                                           status: status, updatedAt: Date(),
                                           host: host))
         }
@@ -436,11 +438,6 @@ final class IslandViewModel: ObservableObject {
     private func playWaitingSound() {
         guard !chimeMuted else { return }
         Self.play(Self.waitingSound)
-    }
-
-    static func displayName(_ key: String) -> String {
-        let base = (key as NSString).lastPathComponent
-        return base.isEmpty ? "?" : base
     }
 
     // MARK: - Stale pruning (no reliable session-end signal)

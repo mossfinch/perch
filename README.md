@@ -236,6 +236,12 @@ The app is sandboxed and may write to three folders and no others: `~/.claude`,
 writes nothing into `~/.claude` or `~/.codex` until you press **Connect**. It
 asks for no network access, and the sandbox holds it to that.
 
+For a conversation the Codex app runs in a folder it made itself (under
+`~/Documents/Codex`), the card shows the title the Codex app gave that
+conversation instead of the folder's name. Perch reads that title from the
+Codex app's own database, `~/.codex/state_5.sqlite`, read-only, and keeps no
+copy of it.
+
 One part of Perch runs outside that sandbox: the hook script,
 [`perch-hook.sh`](perch-hook.sh). Claude Code and codex run it inside their own
 process each time something happens, with your account's rights rather than

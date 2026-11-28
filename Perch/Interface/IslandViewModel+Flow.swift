@@ -18,6 +18,8 @@ extension IslandViewModel {
             Task { @MainActor in
                 self?.refreshFlow()
                 self?.refreshWeekIfDayChanged()
+                self?.refreshFinishedCodexTurns()
+                self?.refreshAntigravityNames()
             }
         }
     }

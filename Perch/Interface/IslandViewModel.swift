@@ -355,6 +355,8 @@ final class IslandViewModel: ObservableObject {
     }
 
     private func applyProjectEvent(_ dir: String, _ source: String, _ status: IslandAgentStatus, host: AgentHost? = nil) {
+        if source == "codex", host?.app == AgentHost.codexApp, let session = host?.session,
+           CodexThreadTitle.isBackgroundSession(session) { return }
         // Record, never judge: nothing below reads this line. The log is read
         // back only to seed the verdict at launch and to draw the week.
         // It logs the raw dir (full path), not the display name, so grouping by
@@ -366,7 +368,9 @@ final class IslandViewModel: ObservableObject {
         // at this moment as the lines that were working since the last refresh.
         noteForFlow(project: dir, source: source, event: status.logName, at: Date())
         let wasBusy = anyBusy()
-        let key = ProjectStatus.key(source: source, dir: dir)
+        let baseKey = ProjectStatus.key(source: source, dir: dir)
+        let perSession = (source == "codex" && host?.app == AgentHost.codexApp) || source == "antigravity"
+        let key = (perSession ? host?.session : nil).map { source + "\tsession\t" + $0 } ?? baseKey
         // The line's status before this event. Read after the update below, it would always
         // equal the new status, and no hand-off would ever be seen.
         let before = projects.first { $0.key == key }?.status
@@ -413,16 +417,12 @@ final class IslandViewModel: ObservableObject {
         if isHovering { markFinishedLinesSeen() }   // finished under your pointer is finished and seen
     }
 
-    private func anyBusy() -> Bool {
-        projects.contains { $0.status == .working || $0.status == .waiting }
-    }
-
-    func aggregateStatus() -> IslandAgentStatus {
-        let all = projects.map { $0.status }
-        if all.contains(.waiting) { return .waiting }
-        if all.contains(.working) { return .working }
-        if all.contains(.done) { return .done }
-        return .idle
+    func refreshFinishedCodexTurns() {
+        for project in projects where project.source == "codex" && project.status != .done {
+            guard let host = project.host, host.app == AgentHost.codexApp, let session = host.session,
+                  CodexThreadTitle.ended(session, since: project.updatedAt) else { continue }
+            applyProjectEvent(project.dir, project.source, .done, host: host)
+        }
     }
 
     private func playBeat() {

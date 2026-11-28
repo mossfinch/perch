@@ -66,6 +66,8 @@ enum HookSetup {
         var claudeSettings: String { claudeDir + "/settings.json" }
         var codexDir: String { home + "/.codex" }
         var codexHooks: String { codexDir + "/hooks.json" }
+        var antigravityDir: String { home + "/.gemini/config" }
+        var antigravityHooks: String { antigravityDir + "/hooks.json" }
         var launcher: String { home + "/.perch/bin/perch-hook" }
 
         func command(_ word: String, _ source: String) -> String {
@@ -116,6 +118,10 @@ enum HookSetup {
             try backup(paths.codexHooks, now: now)
             try writeAtomic(paths.codexHooks, text)
         }
+        if let text = plan.antigravity {
+            try backup(paths.antigravityHooks, now: now)
+            try writeAtomic(paths.antigravityHooks, text)
+        }
         return Report(codexNeedsTrust: plan.codexNeedsTrust)
     }
 
@@ -127,12 +133,17 @@ enum HookSetup {
         var codex: String?
         var codexNeedsTrust = false
 
-        var hasWork: Bool { claude != nil || codex != nil || launcherStale }
+        var antigravity: String?
+        var hasWork: Bool { claude != nil || codex != nil || antigravity != nil || launcherStale }
 
         init(_ paths: Paths) throws {
             let claudeHere = isDirectory(paths.claudeDir)
             let codexHere = isDirectory(paths.codexDir)
-            guard claudeHere || codexHere else { return }
+            let antigravityHere = isDirectory(paths.antigravityDir)
+            guard claudeHere || codexHere || antigravityHere else { return }
+            if antigravityHere {
+                antigravity = try antigravityChange(paths, connecting: true)
+            }
 
             if claudeHere {
                 let root = try read(paths.claudeSettings)
@@ -155,6 +166,30 @@ enum HookSetup {
                 throw SetupError(description: "the app's hook script is missing or not executable: \(paths.launcherTarget)")
             }
         }
+    }
+
+    static func antigravityChange(_ paths: Paths, connecting: Bool) throws -> String? {
+        var root = try read(paths.antigravityHooks) ?? .object([])
+        guard case .object(let groups) = root else { throw shape("Antigravity hooks.json") }
+        var group = OrderedJSON.object([])
+        for (event, word) in [("PreInvocation", "working"), ("Stop", "complete")] {
+            group.set(event, .array([.object([
+                .init(key: "type", value: .string("command")),
+                .init(key: "command", value: .string(paths.command(word, "antigravity"))),
+                .init(key: "timeout", value: .integer("5"))
+            ])]))
+        }
+        if let existing = root["perch"] {
+            guard OrderedJSON.pyEqual(existing, group) else {
+                throw SetupError(description: "Antigravity already has a customized perch group")
+            }
+            if connecting { return nil }
+            root = .object(groups.filter { $0.key != "perch" })
+        } else {
+            guard connecting else { return nil }
+            root.set("perch", group)
+        }
+        return root.pythonDump(asciiOnly: false, sortKeys: false) + "\n"
     }
 
     // MARK: Claude Code

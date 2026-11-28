@@ -36,6 +36,26 @@ extension IslandViewModel {
         return configuration
     }
 
+    func anyBusy() -> Bool {
+        projects.contains { $0.status == .working || $0.status == .waiting }
+    }
+
+    func aggregateStatus() -> IslandAgentStatus {
+        let all = projects.map { $0.status }
+        if all.contains(.waiting) { return .waiting }
+        if all.contains(.working) { return .working }
+        if all.contains(.done) { return .done }
+        return .idle
+    }
+
+    func refreshAntigravityNames() {
+        for index in projects.indices where projects[index].source == "antigravity" {
+            let line = projects[index]
+            let name = ProjectCaption.name(dir: line.dir, source: line.source, session: line.host?.session)
+            if name != line.name { projects[index].name = name }
+        }
+    }
+
     func pruneStale() {
         let now = Date()
         let before = projects.count

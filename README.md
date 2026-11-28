@@ -36,7 +36,7 @@
 - [License](#license)
 
 Perch is a little companion in your Mac's notch. It uses the rhythm of your work
-with Claude Code and codex to keep track of focused time and remind you to move
+with Claude Code, Codex and Google Antigravity to keep track of focused time and remind you to move
 after a long stretch of work.
 
 The branch beneath the bird holds this week's focus record. The card has short
@@ -231,19 +231,12 @@ All of it stays on your machine. Full project paths are private information
 too; if you would rather not keep them, see [Uninstall and delete your
 data](#uninstall-and-delete-your-data) below.
 
-The app is sandboxed and may write to three folders and no others: `~/.claude`,
-`~/.codex` and `~/.perch`. It keeps its own data in `~/.perch/island`, and it
-writes nothing into `~/.claude` or `~/.codex` until you press **Connect**. It
-asks for no network access, and the sandbox holds it to that.
+Perch stores its data in `~/.perch/island`. Its sandbox can write to `~/.perch`, `~/.claude`, `~/.codex` and `~/.gemini/config`. Press **Connect** to install the agent hooks. Perch has no network entitlement.
 
-For a conversation the Codex app runs in a folder it made itself (under
-`~/Documents/Codex`), the card shows the title the Codex app gave that
-conversation instead of the folder's name. Perch reads that title from the
-Codex app's own database, `~/.codex/state_5.sqlite`, read-only, and keeps no
-copy of it.
+For Codex desktop, Perch reads conversation names and turn status from local Codex databases. For Google Antigravity, **Connect** adds running and completion hooks to `~/.gemini/config/hooks.json`. Perch reads the sidebar title from the local conversation summary database and the project name from Antigravity's project settings. Titles are displayed in memory. The event log contains the project path, agent, time and status.
 
 One part of Perch runs outside that sandbox: the hook script,
-[`perch-hook.sh`](perch-hook.sh). Claude Code and codex run it inside their own
+[`perch-hook.sh`](perch-hook.sh). Claude Code, Codex and Antigravity run it inside their own
 process each time something happens, with your account's rights rather than
 Perch's, so the sandbox does not reach it. It is one page long. It passes Perch
 the event, the project folder, the app the agent runs in, and which session or

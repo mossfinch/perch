@@ -13,6 +13,13 @@
         <string>/.claude/</string>
         <string>/.codex/</string>
         <string>/.perch/</string>
+        <string>/.gemini/config/</string>
+    </array>
+    <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+    <array>
+        <string>/.gemini/antigravity/conversation_summaries.db</string>
+        <string>/.gemini/antigravity/conversation_summaries.db-wal</string>
+        <string>/.gemini/antigravity/conversation_summaries.db-shm</string>
     </array>
     <key>com.apple.security.temporary-exception.sbpl</key>
     <array>

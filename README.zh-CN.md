@@ -182,15 +182,12 @@ Perch 不保存提示词或回复正文。它会保存：
 
 这些数据都留在本机。项目完整路径也属于隐私信息；如果不想保留，见下面的“卸载与删除数据”。
 
-app 运行在沙箱里，只能写三个文件夹：`~/.claude`、`~/.codex` 和 `~/.perch`。它自己的数据放在
-`~/.perch/island`；在你点 **Connect** 之前，它不会往 `~/.claude` 或 `~/.codex` 写任何东西。
-它不申请任何联网权限，沙箱也不让它联网。
+Perch 把自己的数据放在 `~/.perch/island`。沙箱允许写入 `~/.perch`、`~/.claude`、`~/.codex` 和 `~/.gemini/config`。点击 **Connect** 接入已安装的 agent。Perch 没有联网权限。
 
-Codex app 自己建的文件夹（在 `~/Documents/Codex` 下）里的对话，卡片上显示 Codex app 给这段对话起的标题，
-不显示文件夹名。标题从 Codex app 自己的数据库 `~/.codex/state_5.sqlite` 只读取得，Perch 不保存副本。
+Codex 桌面版的会话标题和轮次状态从本机数据库只读取得。Google Antigravity 通过 `~/.gemini/config/hooks.json` 传递开始和完成事件。Perch 从本机的会话摘要库读取侧边栏标题，从项目配置读取项目名。标题在内存中显示，事件日志记录项目路径、agent、时间和状态。
 
 Perch 有一部分在沙箱外面运行：hook 脚本 [`perch-hook.sh`](perch-hook.sh)。每当 agent 有动静，
-Claude Code 和 codex 就在它们自己的进程里运行它，用的是你这个账号的权限，不是 Perch 的，所以沙箱管不到它。
+Claude Code、Codex 和 Antigravity 就在它们自己的进程里运行它，用的是你这个账号的权限，不是 Perch 的，所以沙箱管不到它。
 它只有一页长：把事件、项目文件夹、agent 所在的 app，以及是哪个会话或终端标签页，通过 `~/.perch/island`
 里的一个本地套接字交给 Perch，不建立任何网络连接。codex 批准 hook 时只看命令那一行，不看脚本内容；
 升级 Perch 时如果想放心，可以读一遍这个脚本。

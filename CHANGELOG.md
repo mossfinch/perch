@@ -6,6 +6,16 @@ Notable changes to Perch, newest first. The format follows
 
 ## [Unreleased]
 
+## [2.11] — 2026-11-28
+
+### Fixed
+
+- The Codex desktop app can start a background thread after a conversation ends. Perch now tracks each conversation separately and checks for interrupted turns, so a finished chat can clear even when another chat shares its project.
+
+### Added
+
+- Connect Google Antigravity to see running and finished conversations on the card. Codex and Antigravity show the agent, project and sidebar title when available.
+
 ## [2.10] — 2026-10-30
 
 ### Changed
@@ -308,7 +318,8 @@ Notable changes to Perch, newest first. The format follows
   The archive is packed deterministically: fixed timestamps, no extra fields,
   no comments, every byte accounted for.
 
-[Unreleased]: https://github.com/mossfinch/perch/compare/v2.10...HEAD
+[Unreleased]: https://github.com/mossfinch/perch/compare/v2.11...HEAD
+[2.11]: https://github.com/mossfinch/perch/compare/v2.10...v2.11
 [2.10]: https://github.com/mossfinch/perch/compare/v2.9...v2.10
 [2.9]: https://github.com/mossfinch/perch/compare/v2.8...v2.9
 [2.8]: https://github.com/mossfinch/perch/compare/v2.7...v2.8

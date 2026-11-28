@@ -14,7 +14,8 @@ extension HookSetup {
     struct DisconnectReport: Equatable {
         var claude: Bool
         var codex: Bool
-        var nothingToDo: Bool { !claude && !codex }
+        var antigravity: Bool
+        var nothingToDo: Bool { !claude && !codex && !antigravity }
     }
 
     /// Whether there is anything to disconnect. An unreadable file counts as yes, so the menu
@@ -23,7 +24,7 @@ extension HookSetup {
         do {
             if let root = try read(paths.claudeSettings), try unwireClaude(root) != nil { return true }
             if let root = try read(paths.codexHooks), try unwireCodex(root) != nil { return true }
-            return false
+            return try antigravityChange(paths, connecting: false) != nil
         } catch {
             return true
         }
@@ -31,6 +32,7 @@ extension HookSetup {
 
     @discardableResult
     static func disconnect(_ paths: Paths, now: Date = Date()) throws -> DisconnectReport {
+        let antigravityText = try antigravityChange(paths, connecting: false)
         var claudeText: String?
         var codexText: String?
         if let root = try read(paths.claudeSettings), let unwired = try unwireClaude(root) {
@@ -47,7 +49,11 @@ extension HookSetup {
             try backup(paths.codexHooks, now: now)
             try writeAtomic(paths.codexHooks, text)
         }
-        return DisconnectReport(claude: claudeText != nil, codex: codexText != nil)
+        if let text = antigravityText {
+            try backup(paths.antigravityHooks, now: now)
+            try writeAtomic(paths.antigravityHooks, text)
+        }
+        return DisconnectReport(claude: claudeText != nil, codex: codexText != nil, antigravity: antigravityText != nil)
     }
 
     /// `settings.json` without Perch's hooks, or nil when it holds none. Claude Code keeps no

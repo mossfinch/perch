@@ -186,7 +186,7 @@ print(json.dumps({
   assert.equal(s.flow, 700, "stretch length is wall-clock first-start to last-end, summed");
 });
 
-test("a folder the Codex app made is named by its conversation's title, and nothing else is", () => {
+test("Codex titles follow the conversation across project folders", () => {
   // A synthetic home holding a database shaped like the Codex app's: one folder with two
   // conversations (the older one titled, the newer one titled too), one with an untitled
   // conversation, and a row whose folder lies outside the app's own.
@@ -209,8 +209,17 @@ db.executemany("INSERT INTO threads VALUES (?,?,?,?)", [
   ("newer", "Newer title", sys.argv[2], 2000),
   ("blank", "", sys.argv[3], 3000),
   ("away", "Away title", sys.argv[4], 4000),
+  ("parallel", "Other title", sys.argv[4], 5000),
 ])
 db.commit()
+import os
+history = sqlite3.connect(os.path.join(os.path.dirname(sys.argv[1]), "thread_history_1.sqlite"))
+history.execute("CREATE TABLE thread_turns(thread_id TEXT, rollout_ordinal INTEGER, status TEXT, completed_at INTEGER)")
+history.executemany("INSERT INTO thread_turns VALUES (?,?,?,?)", [
+  ("older", 1, "completed", 30), ("older", 2, "inProgress", None),
+  ("newer", 1, "interrupted", 40)
+])
+history.commit()
 old = sqlite3.connect(sys.argv[5])
 old.execute("CREATE TABLE threads (id TEXT PRIMARY KEY)")
 old.commit()
@@ -225,21 +234,47 @@ idle.close()
      path.join(broken, ".codex", "state_5.sqlite"), path.join(idle, ".codex", "state_5.sqlite"),
      `${idle}/Documents/Codex/2026-01-02/ni-hao`]);
 
+  const agDir = path.join(home, ".gemini", "antigravity");
+  const groups = path.join(home, ".gemini", "config", "projects");
+  fs.mkdirSync(agDir, { recursive: true });
+  fs.mkdirSync(groups, { recursive: true });
+  fs.writeFileSync(path.join(groups, "outside-of-project.json"), JSON.stringify({ name: "Sandbox" }));
+  execFileSync("python3", ["-B", "-c", `
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+db.execute("PRAGMA journal_mode=WAL")
+db.execute("CREATE TABLE conversation_summaries(conversation_id TEXT PRIMARY KEY, title TEXT, project_id TEXT)")
+db.executemany("INSERT INTO conversation_summaries VALUES (?, ?, 'outside-of-project')",
+               [('one', 'First task'), ('two', 'Second task'), ('new', '')])
+db.commit()
+`, path.join(agDir, "conversation_summaries.db")]);
   const main = path.join(tmp, "main.swift");
   const binary = path.join(tmp, "probe");
   fs.writeFileSync(main, `
 import Foundation
-struct ProjectStatus { let name: String; let source: String }
+struct ProjectStatus { let name: String; let source: String; let dir: String }
 let home = CommandLine.arguments[1], broken = CommandLine.arguments[2], idle = CommandLine.arguments[3]
 let made = home + "/Documents/Codex/2026-01-02/ni-hao"
 func t(_ dir: String, _ session: String?, _ h: String = home) -> Any { CodexThreadTitle.title(dir: dir, session: session, home: h) ?? NSNull() }
 let out: [String: Any] = [
+  "background": CodexThreadTitle.isBackgroundSession("unlisted", home: home),
+  "known": CodexThreadTitle.isBackgroundSession("older", home: home),
+  "unreadable": CodexThreadTitle.isBackgroundSession("older", home: "/nonexistent-home"),
+  "aborted": CodexThreadTitle.ended("newer", since: Date(timeIntervalSince1970: 35), home: home),
+  "nextTurn": CodexThreadTitle.ended("older", since: Date(timeIntervalSince1970: 20), home: home),
+  "oldAbort": CodexThreadTitle.ended("newer", since: Date(timeIntervalSince1970: 41), home: home),
   "byId": t(made, "older"),
   "unknownId": t(made, "not-there"),
   "noId": t(made, nil),
   "idWithoutTitle": t(made, "blank"),
   "untitledFolder": t(home + "/Documents/Codex/2026-01-02/zao-an", nil),
   "emptyFolder": t(home + "/Documents/Codex/2026-01-02/none", nil),
+  "ag": ["one", "two", "new", "absent"].map { id in
+      let name = ProjectCaption.name(dir: "/work/tree", source: "antigravity", session: id, home: home)
+      return ProjectCaption.caption(ProjectStatus(name: name, source: "antigravity", dir: "/work/tree"))
+  },
+  "parallel": t(home + "/Developer/thing", "parallel"),
+  "noProjectId": t(home + "/Developer/thing", nil),
   "outside": t(home + "/Developer/thing", "away"),
   "noDatabase": t(made, "older", "/nonexistent-home"),
   "oldSchema": t(broken + "/Documents/Codex/2026-01-02/ni-hao", "older", broken),
@@ -247,7 +282,7 @@ let out: [String: Any] = [
   "codexName": ProjectCaption.name(dir: made, source: "codex", session: nil, home: home),
   "claudeName": ProjectCaption.name(dir: made, source: "claude", session: nil, home: home),
   "plainName": ProjectCaption.name(dir: home + "/Developer/thing", source: "codex", session: "away", home: home),
-  "caption": ProjectCaption.caption(ProjectStatus(name: "Newer title", source: "codex")),
+  "caption": ProjectCaption.caption(ProjectStatus(name: "Newer title", source: "codex", dir: "/workspace/thing")),
 ]
 print(String(data: try! JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]), encoding: .utf8)!)
 `);
@@ -256,17 +291,27 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out, options: [.s
   const got = JSON.parse(execFileSync(binary, [home, broken, idle], { encoding: "utf8" }));
 
   // Control: the database is really read, or every nil below proves nothing.
+  assert.equal(got.background, true);
+  assert.equal(got.known, false);
+  assert.equal(got.unreadable, false);
+  assert.equal(got.aborted, true);
+  assert.equal(got.nextTurn, false);
+  assert.equal(got.oldAbort, false);
   assert.equal(got.noId, "Newer title", "control: the synthetic database was not read at all");
   // ① The conversation's own id wins over the folder's newest conversation.
   assert.equal(got.byId, "Older title", "the id was ignored in favour of the folder");
-  // ② An id the database does not know falls back to the folder, newest first.
-  assert.equal(got.unknownId, "Newer title", "an unknown id did not fall back to the folder");
+  // An explicit unknown id cannot borrow the latest title in its folder.
+  assert.equal(got.unknownId, null);
   // ③ A known id with no title yet is not replaced by another conversation's title.
   assert.equal(got.idWithoutTitle, null, "an untitled conversation borrowed a neighbour's title");
   assert.equal(got.untitledFolder, null, "an empty title was shown as a name");
   assert.equal(got.emptyFolder, null);
-  // ④ Only folders the Codex app made: a real project keeps its folder's name.
-  assert.equal(got.outside, null, "a folder outside the Codex app's own was renamed");
+  // Concurrent threads in a shared workspace keep their own names.
+  assert.equal(got.outside, "Away title");
+  assert.deepEqual(got.ag, ["antigravity · Sandbox · First task", "antigravity · Sandbox · Second task",
+                            "antigravity · Sandbox", "antigravity · tree"]);
+  assert.equal(got.parallel, "Other title");
+  assert.equal(got.noProjectId, null);
   // ⑤ No database, or one this code no longer understands: quietly the folder's name.
   assert.equal(got.noDatabase, null);
   assert.equal(got.oldSchema, null, "a changed schema produced something other than nil");
@@ -276,7 +321,7 @@ print(String(data: try! JSONSerialization.data(withJSONObject: out, options: [.s
   // ⑥ The card's name: the title for codex, the folder for any other agent in the same folder.
   assert.equal(got.codexName, "Newer title");
   assert.equal(got.claudeName, "ni-hao", "a Claude line in a Codex folder took the Codex title");
-  assert.equal(got.plainName, "thing", "a real project lost its folder's name");
+  assert.equal(got.plainName, "Away title");
   // ⑦ The agent leads: the cell cuts the end of a long caption, and a title can be long.
-  assert.equal(got.caption, "codex · Newer title", "the agent no longer leads the caption");
+  assert.equal(got.caption, "codex · thing · Newer title", "the caption must list agent, project, then conversation");
 });

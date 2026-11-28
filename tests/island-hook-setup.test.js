@@ -237,7 +237,7 @@ test("only agents that are installed get wired, and an unreadable config stops e
   assert.deepEqual(snapshot(broken), before, "a refused connect still wrote something");
 });
 
-test("the sandbox opens exactly the three folders connecting needs, and nothing else", () => {
+test("the sandbox opens exactly the folders connecting needs, and nothing else", () => {
   const ent = fs.readFileSync(islandPath("Perch.entitlements"), "utf8");
   assert.match(ent, /<key>com\.apple\.security\.app-sandbox<\/key>\s*<true\/>/, "the sandbox was switched off");
   const keys = [...ent.matchAll(/<key>([^<]+)<\/key>/g)].map((m) => m[1]).sort();
@@ -246,6 +246,7 @@ test("the sandbox opens exactly the three folders connecting needs, and nothing 
   assert.deepEqual(keys, [
     "com.apple.security.app-sandbox",
     "com.apple.security.temporary-exception.apple-events",
+    "com.apple.security.temporary-exception.files.home-relative-path.read-only",
     "com.apple.security.temporary-exception.files.home-relative-path.read-write",
     "com.apple.security.temporary-exception.sbpl",
   ]);
@@ -255,7 +256,7 @@ test("the sandbox opens exactly the three folders connecting needs, and nothing 
   assert.deepEqual(targets, ["com.apple.Terminal"]);
   const block = ent.split("home-relative-path.read-write</key>")[1].split("</array>")[0];
   const folders = [...block.matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1]).sort();
-  assert.deepEqual(folders, ["/.claude/", "/.codex/", "/.perch/"]);
+  assert.deepEqual(folders, ["/.claude/", "/.codex/", "/.gemini/config/", "/.perch/"]);
   // The one sandbox rule: a local socket may be bound in ~/.perch/island, nowhere else.
   const rules = [...ent.split("temporary-exception.sbpl</key>")[1].split("</array>")[0]
     .matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
@@ -356,4 +357,21 @@ test("a codex hook of ours in front of another tool's refuses the disconnect and
   const answer = swift("disconnect", home, TARGET, String(Number(EPOCH) + 60));
   assert.match(answer, /^refused: .*sits before another hook/, answer);
   assert.deepEqual(snapshot(home), before, "a refused disconnect still wrote something");
+});
+
+test("Connect and Disconnect preserve unrelated Antigravity groups", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "perch-ag-"));
+  const dir = path.join(home, ".gemini", "config");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, "hooks.json");
+  const foreign = { enabled: false };
+  fs.writeFileSync(file, JSON.stringify({ example: foreign }));
+  assert.equal(swift("status", home, TARGET, "/Applications/Perch.app"), "needsConnect");
+  assert.equal(swift("connect", home, TARGET, "1"), "no-trust");
+  const settings = JSON.parse(fs.readFileSync(file));
+  assert.match(settings.perch.PreInvocation[0].command, /working antigravity$/);
+  assert.match(settings.perch.Stop[0].command, /complete antigravity$/);
+  assert.equal(swift("status", home, TARGET, "/Applications/Perch.app"), "ready");
+  swift("disconnect", home, TARGET, "2");
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { example: foreign });
 });

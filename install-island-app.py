@@ -459,7 +459,9 @@ SOCKET_RULE = '(allow network-bind (local unix-socket (subpath (string-append (p
 EXPECTED_ENTITLEMENTS = {
     "com.apple.security.app-sandbox": True,
     "com.apple.security.temporary-exception.files.home-relative-path.read-write":
-        ["/.claude/", "/.codex/", "/.perch/"],
+        ["/.claude/", "/.codex/", "/.perch/", "/.gemini/config/"],
+    "com.apple.security.temporary-exception.files.home-relative-path.read-only":
+        ["/.gemini/antigravity/conversation_summaries.db" + suffix for suffix in ("", "-wal", "-shm")],
     "com.apple.security.temporary-exception.sbpl": [SOCKET_RULE],
     "com.apple.security.temporary-exception.apple-events": ["com.apple.Terminal"],
 }
@@ -498,9 +500,12 @@ def check_entitlements(app: Path) -> None:
     network = [key for key in ent if key.startswith("com.apple.security.network.")]
     if network:
         problems.append("it asks for network access: " + ", ".join(network))
+    read_only = "com.apple.security.temporary-exception.files.home-relative-path.read-only"
+    if ent.get(read_only) != EXPECTED_ENTITLEMENTS[read_only]:
+        problems.append("read-only access differs from the Antigravity summary database and its sidecars")
     folders = ent.get("com.apple.security.temporary-exception.files.home-relative-path.read-write")
     if folders != EXPECTED_ENTITLEMENTS["com.apple.security.temporary-exception.files.home-relative-path.read-write"]:
-        problems.append(f"the folders it may write are not exactly ~/.claude, ~/.codex and ~/.perch: {folders}")
+        problems.append(f"the folders it may write are not exactly ~/.claude, ~/.codex, ~/.perch and ~/.gemini/config: {folders}")
     extra = sorted(set(ent) - set(EXPECTED_ENTITLEMENTS) - {"com.apple.security.application-groups"}
                    - {key for key in ent if key.startswith("com.apple.security.network.")})
     if extra:

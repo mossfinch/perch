@@ -17,8 +17,8 @@
 # GitHub account that publishes both this script and the release is itself taken over.
 set -eu
 
-version=2.10
-checksum=bf056571d78e08531ffa7139702d7abd5218aee7b34f62d7a2781ab335934a11
+version=2.11
+checksum=26c20d895d66bfc33a329302a5386d595e858608a4b32971ec6206249d637edf
 url="https://github.com/mossfinch/perch/releases/download/v$version/Perch-$version.zip"
 app=/Applications/Perch.app
 id=io.github.mossfinch.perch

@@ -25,6 +25,27 @@ event=$1
 source=$2
 [ -n "$event" ] && [ -n "$source" ] || exit 0
 
+if [ "$source" = antigravity ]; then
+    /usr/bin/perl -MJSON::PP -MIO::Socket::UNIX -MSocket -e '
+        local $SIG{ALRM} = sub { exit };
+        alarm 2;
+        my $payload = decode_json(do { local $/; <STDIN> });
+        my $id = $payload->{conversationId} // "";
+        exit unless $id =~ /\A[A-Za-z0-9_-]{1,200}\z/;
+        my $event = $ARGV[0];
+        exit if $event eq "complete" && exists $payload->{fullyIdle} && !$payload->{fullyIdle};
+        my $dir = $payload->{workspacePaths}[0] // "Antigravity";
+        exit if $dir =~ /[\t\r\n]/;
+        my $sock = IO::Socket::UNIX->new(Type => SOCK_STREAM,
+            Peer => "$ENV{HOME}/.perch/island/bridge.sock") or exit;
+        binmode $sock, ":encoding(UTF-8)";
+        print $sock join("\t", $event, $dir, "$$-" . time, "antigravity", "com.google.antigravity", $id);
+        close $sock;
+    ' "$event"
+    printf '{}\n'
+    exit 0
+fi
+
 dir_island=$HOME/.perch/island
 sock=$dir_island/bridge.sock
 
@@ -60,7 +81,7 @@ session=${CLAUDE_CODE_HOST_SESSION_ID:-}
 # which returns with whatever codex has written (it writes that JSON at once, session_id
 # first), and given up after a second if nothing comes and the pipe stays open. No id then,
 # and the press only brings the app forward.
-if [ -z "$host" ]; then
+if [ -z "$host" ] || [ "$host" = com.openai.codex ]; then
     case "${CODEX_INTERNAL_ORIGINATOR_OVERRIDE:-}" in
     Codex*)
         host=com.openai.codex
@@ -74,6 +95,7 @@ if [ -z "$host" ]; then
             wait "$reader"
             kill "$timer" 2>/dev/null
         } 3<&0 | grep -o '"session_id" *: *"[A-Za-z0-9_-]*"' | head -n 1 | sed 's/.*"\([A-Za-z0-9_-]*\)"$/\1/')
+        session=${session:-${CODEX_THREAD_ID:-}}
         ;;
     esac
 fi

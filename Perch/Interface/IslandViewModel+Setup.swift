@@ -47,7 +47,7 @@ extension IslandViewModel {
     /// the line says so: without it, the second warning looks like another failure.
     var agentSetupLine: String {
         switch agentSetup {
-        case .hidden, .needsConnect: return "Perch can't hear Claude Code or codex yet"
+        case .hidden, .needsConnect: return "Perch is ready to connect to your agents"
         case .notInApplications: return "Move Perch to Applications to connect your agents"
         case .translocated: return "Temporary copy: quit, open Perch from Applications, allow it once more"
         case .failed(let reason): return "Couldn't connect: \(reason)"
